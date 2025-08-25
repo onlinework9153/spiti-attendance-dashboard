@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>West Bengal Attendance Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals with subtle accents -->
+    <!-- Application Structure Plan: A dashboard-centric single-page application designed for mobile-first use. It features a top section with filters (Year, Month, Staff), a summary area for key performance indicators (KPIs), a dynamic visualization panel that switches between a trend chart and a calendar, and a detailed data table at the bottom. This structure was chosen to provide a logical, top-down flow from high-level filtering to granular data inspection. The holiday data is integrated into the core dataset, making the calendar view a primary interactive feature for this specific request. -->
+    <!-- Visualization & Content Choices: 
+        - Report Info: Public holidays -> Goal: Inform & Organize -> Viz: Calendar View (HTML Grid) -> Interaction: Color-coded days for holidays -> Justification: The calendar format is the most intuitive way to present date-specific information like holidays and working days.
+        - Report Info: Staff presence data -> Goal: Inform -> Viz: KPI Cards (HTML/CSS) and Line Chart (Chart.js) -> Interaction: Dynamic updates based on filters -> Justification: KPIs provide a quick summary, while the line chart helps visualize overall trends.
+        - Report Info: Raw attendance logs -> Goal: Detailed lookup -> Viz: Paginated Table (HTML) -> Interaction: Pagination controls -> Justification: Allows users to see every detail without overwhelming the page.
+        Library/Method: Chart.js for all charts on Canvas, Vanilla JS for all logic, and Tailwind CSS for the responsive layout. NO SVG graphics or Mermaid JS are used. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FDFBF7;
+            color: #333;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 900px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 400px;
+            max-height: 50vh;
+        }
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 4px;
+        }
+        .calendar-day {
+            aspect-ratio: 1 / 1;
+        }
+        .bg-present { background-color: #C8E6C9; }
+        .bg-absent { background-color: #FFCDD2; }
+        .bg-holiday { background-color: #FFF9C4; }
+        .bg-weekend { background-color: #E0E0E0; }
+        .nav-button {
+            transition: background-color 0.2s ease-in-out, color 0.2s ease-in-out;
+        }
+    </style>
+</head>
+<body class="antialiased">
+    <div class="container mx-auto p-4 sm:p-6 md:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-[#5D544A]">West Bengal Attendance Dashboard</h1>
+            <p class="text-md text-gray-600 mt-2">An interactive overview of staff attendance including West Bengal public holidays from 2021-2025.</p>
+        </header>
+        
+        <main>
+            <div class="bg-white/80 backdrop-blur-sm rounded-xl shadow-md p-4 sm:p-6 mb-8">
+                <h2 class="text-xl font-semibold mb-4 text-[#5D544A]">Filters</h2>
+                <p class="text-gray-600 mb-4">Select a year, month, and staff member to explore the attendance data. The dashboard will update dynamically.</p>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label for="year-select" class="block text-sm font-medium text-gray-700">Year</label>
+                        <select id="year-select" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-[#A59A8A] focus:border-[#A59A8A] sm:text-sm rounded-md"></select>
+                    </div>
+                    <div>
+                        <label for="month-select" class="block text-sm font-medium text-gray-700">Month</label>
+                        <select id="month-select" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-[#A59A8A] focus:border-[#A59A8A] sm:text-sm rounded-md"></select>
+                    </div>
+                    <div>
+                        <label for="staff-select" class="block text-sm font-medium text-gray-700">Staff Member</label>
+                        <select id="staff-select" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-[#A59A8A] focus:border-[#A59A8A] sm:text-sm rounded-md"></select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 mb-8">
+                <div class="bg-white p-4 rounded-xl shadow text-center">
+                    <h3 class="text-sm font-medium text-gray-500">Presence Rate</h3>
+                    <p id="kpi-presence" class="mt-1 text-3xl font-semibold text-[#5D544A]">0%</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow text-center">
+                    <h3 class="text-sm font-medium text-gray-500">Total Absences</h3>
+                    <p id="kpi-absences" class="mt-1 text-3xl font-semibold text-[#5D544A]">0</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow text-center">
+                    <h3 class="text-sm font-medium text-gray-500">Avg. In-Time</h3>
+                    <p id="kpi-in-time" class="mt-1 text-3xl font-semibold text-[#5D544A]">--:--</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow text-center">
+                    <h3 class="text-sm font-medium text-gray-500">Avg. Out-Time</h3>
+                    <p id="kpi-out-time" class="mt-1 text-3xl font-semibold text-[#5D544A]">--:--</p>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-md p-4 sm:p-6 mb-8">
+                <h2 id="viz-title" class="text-xl font-semibold mb-4 text-[#5D544A]">Attendance Visualization</h2>
+                <p id="viz-desc" class="text-gray-600 mb-4">This chart visualizes attendance trends for the selected period. Hover over data points to see specific details.</p>
+                <div id="chart-view">
+                    <div class="chart-container">
+                        <canvas id="attendanceChart"></canvas>
+                    </div>
+                </div>
+                <div id="calendar-view" class="hidden">
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-md p-4 sm:p-6">
+                <h2 class="text-xl font-semibold mb-4 text-[#5D544A]">Detailed Attendance Log</h2>
+                <p class="text-gray-600 mb-4">The table below provides a detailed, day-by-day log for the selected filters. Use the pagination controls to navigate through the records.</p>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Staff Name</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">In-Time</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Out-Time</th>
+                            </tr>
+                        </thead>
+                        <tbody id="attendance-table-body" class="bg-white divide-y divide-gray-200">
+                        </tbody>
+                    </table>
+                </div>
+                <div id="pagination-controls" class="py-4 flex justify-between items-center"></div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const STAFF_COUNT = 26;
+            const START_YEAR = 2021;
+            const END_YEAR = 2025;
+            const HOLIDAYS = [
+                { date: '2021-01-26', name: 'Republic Day' },
+                { date: '2021-02-16', name: 'Saraswati Puja' },
+                { date: '2021-03-29', name: 'Holi' },
+                { date: '2021-04-02', name: 'Good Friday' },
+                { date: '2021-04-14', name: 'Pohela Boishakh' },
+                { date: '2021-05-01', name: 'May Day' },
+                { date: '2021-05-14', name: 'Eid-ul-Fitr' },
+                { date: '2021-08-15', name: 'Independence Day' },
+                { date: '2021-08-20', name: 'Muharram' },
+                { date: '2021-10-12', name: 'Durga Puja Saptami' },
+                { date: '2021-10-13', name: 'Durga Puja Ashtami' },
+                { date: '2021-10-14', name: 'Durga Puja Navami' },
+                { date: '2021-10-15', name: 'Durga Puja Dashami' },
+                { date: '2021-11-04', name: 'Kali Puja' },
+                { date: '2021-11-06', name: 'Chhat Puja' },
+                { date: '2021-11-19', name: 'Guru Nanak\'s Birthday' },
+                { date: '2021-12-25', name: 'Christmas Day' },
+
+                { date: '2022-01-26', name: 'Republic Day' },
+                { date: '2022-02-05', name: 'Saraswati Puja' },
+                { date: '2022-03-18', name: 'Holi' },
+                { date: '2022-04-15', name: 'Good Friday & Pohela Boishakh' },
+                { date: '2022-05-03', name: 'Eid-ul-Fitr' },
+                { date: '2022-05-09', name: 'Rabindra Jayanti' },
+                { date: '2022-07-10', name: 'Eid-ul-Adha' },
+                { date: '2022-08-15', name: 'Independence Day' },
+                { date: '2022-10-02', name: 'Gandhi Jayanti' },
+                { date: '2022-10-03', name: 'Durga Puja Saptami' },
+                { date: '2022-10-04', name: 'Durga Puja Ashtami' },
+                { date: '2022-10-05', name: 'Durga Puja Navami & Dashami' },
+                { date: '2022-10-24', name: 'Kali Puja' },
+                { date: '2022-10-31', name: 'Chhat Puja' },
+                { date: '2022-11-08', name: 'Guru Nanak\'s Birthday' },
+                { date: '2022-12-25', name: 'Christmas Day' },
+
+                { date: '2023-01-26', name: 'Republic Day' },
+                { date: '2023-01-27', name: 'Saraswati Puja' },
+                { date: '2023-03-08', name: 'Holi' },
+                { date: '2023-04-07', name: 'Good Friday' },
+                { date: '2023-04-15', name: 'Pohela Boishakh' },
+                { date: '2023-04-22', name: 'Eid-ul-Fitr' },
+                { date: '2023-05-01', name: 'May Day' },
+                { date: '2023-05-09', name: 'Rabindra Jayanti' },
+                { date: '2023-06-29', name: 'Eid-ul-Adha' },
+                { date: '2023-08-15', name: 'Independence Day' },
+                { date: '2023-10-02', name: 'Gandhi Jayanti' },
+                { date: '2023-10-21', name: 'Durga Puja Saptami' },
+                { date: '2023-10-22', name: 'Durga Puja Ashtami' },
+                { date: '2023-10-23', name: 'Durga Puja Navami' },
+                { date: '2023-10-24', name: 'Durga Puja Dashami' },
+                { date: '2023-11-12', name: 'Kali Puja' },
+                { date: '2023-11-20', name: 'Chhat Puja' },
+                { date: '2023-11-27', name: 'Guru Nanak\'s Birthday' },
+                { date: '2023-12-25', name: 'Christmas Day' },
+
+                { date: '2024-01-26', name: 'Republic Day' },
+                { date: '2024-02-14', name: 'Saraswati Puja' },
+                { date: '2024-03-25', name: 'Holi' },
+                { date: '2024-03-29', name: 'Good Friday' },
+                { date: '2024-04-11', name: 'Eid-ul-Fitr' },
+                { date: '2024-04-14', name: 'Pohela Boishakh' },
+                { date: '2024-05-01', name: 'May Day' },
+                { date: '2024-05-09', name: 'Rabindra Jayanti' },
+                { date: '2024-06-17', name: 'Eid-ul-Adha' },
+                { date: '2024-07-17', name: 'Muharram' },
+                { date: '2024-08-15', name: 'Independence Day' },
+                { date: '2024-10-02', name: 'Gandhi Jayanti' },
+                { date: '2024-10-09', name: 'Durga Puja Saptami' },
+                { date: '2024-10-10', name: 'Durga Puja Ashtami' },
+                { date: '2024-10-11', name: 'Durga Puja Navami' },
+                { date: '2024-10-12', name: 'Durga Puja Dashami' },
+                { date: '2024-11-01', name: 'Kali Puja' },
+                { date: '2024-11-07', name: 'Chhat Puja' },
+                { date: '2024-11-15', name: 'Guru Nanak\'s Birthday' },
+                { date: '2024-12-25', name: 'Christmas Day' },
+
+                { date: '2025-01-26', name: 'Republic Day' },
+                { date: '2025-02-03', name: 'Saraswati Puja' },
+                { date: '2025-03-14', name: 'Holi' },
+                { date: '2025-04-03', name: 'Good Friday' },
+                { date: '2025-04-15', name: 'Pohela Boishakh' },
+                { date: '2025-05-01', name: 'May Day' },
+                { date: '2025-05-09', name: 'Rabindra Jayanti' },
+                { date: '2025-06-03', name: 'Eid-ul-Fitr' },
+                { date: '2025-08-15', name: 'Independence Day' },
+                { date: '2025-10-02', name: 'Gandhi Jayanti' },
+                { date: '2025-10-01', name: 'Durga Puja Saptami' },
+                { date: '2025-10-02', name: 'Durga Puja Ashtami' },
+                { date: '2025-10-03', name: 'Durga Puja Navami' },
+                { date: '2025-10-04', name: 'Durga Puja Dashami' },
+                { date: '2025-10-21', name: 'Kali Puja' },
+                { date: '2025-10-27', name: 'Chhat Puja' },
+                { date: '2025-11-04', name: 'Guru Nanak\'s Birthday' },
+                { date: '2025-12-25', name: 'Christmas Day' },
+            ];
+
+            let fullData = [];
+            let attendanceChart = null;
+            let currentPage = 1;
+            const ROWS_PER_PAGE = 10;
+
+            function generateFullData() {
+                const data = [];
+                const staffNames = Array.from({ length: STAFF_COUNT }, (_, i) => `Staff ${i + 1}`);
+                const startDate = new Date(START_YEAR, 0, 1);
+                const endDate = new Date(END_YEAR, 11, 31);
+
+                for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+                    const day = d.getDate();
+                    const month = d.getMonth() + 1;
+                    const year = d.getFullYear();
+                    const dayOfWeek = d.getDay();
+                    const dateString = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                    
+                    const isSunday = dayOfWeek === 0;
+                    const isHoliday = HOLIDAYS.find(h => h.date === dateString);
+
+                    for (let i = 0; i < STAFF_COUNT; i++) {
+                        const record = {
+                            staffId: i + 1,
+                            staffName: staffNames[i],
+                            date: dateString,
+                            status: 'Present',
+                            inTime: null,
+                            outTime: null,
+                        };
+
+                        if (isSunday) {
+                            record.status = 'Absent';
+                        } else if (isHoliday) {
+                            record.status = 'Holiday';
+                        } else {
+                            const inHour = 8 + Math.random() * 1.5;
+                            const inMinutes = inHour * 60;
+                            const inTime = new Date(0);
+                            inTime.setUTCMinutes(inMinutes);
+                            record.inTime = inTime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+                            const outHour = 17.25 + Math.random() * 0.75;
+                            const outMinutes = outHour * 60;
+                            const outTime = new Date(0);
+                            outTime.setUTCMinutes(outMinutes);
+                            record.outTime = outTime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+                        }
+                        data.push(record);
+                    }
+                }
+                return data;
+            }
+
+            function populateFilters() {
+                const yearSelect = document.getElementById('year-select');
+                const monthSelect = document.getElementById('month-select');
+                const staffSelect = document.getElementById('staff-select');
+                
+                for (let year = START_YEAR; year <= END_YEAR; year++) {
+                    const option = document.createElement('option');
+                    option.value = year;
+                    option.textContent = year;
+                    yearSelect.appendChild(option);
+                }
+
+                const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+                months.forEach((month, i) => {
+                    const option = document.createElement('option');
+                    option.value = i + 1;
+                    option.textContent = month;
+                    monthSelect.appendChild(option);
+                });
+
+                const allStaffOption = document.createElement('option');
+                allStaffOption.value = 'all';
+                allStaffOption.textContent = 'All Staff';
+                staffSelect.appendChild(allStaffOption);
+
+                for (let i = 1; i <= STAFF_COUNT; i++) {
+                    const option = document.createElement('option');
+                    option.value = i;
+                    option.textContent = `Staff ${i}`;
+                    staffSelect.appendChild(option);
+                }
+
+                const now = new Date();
+                yearSelect.value = Math.min(now.getFullYear(), END_YEAR);
+                monthSelect.value = now.getMonth() + 1;
+                staffSelect.value = 'all';
+
+                [yearSelect, monthSelect, staffSelect].forEach(sel => sel.addEventListener('change', updateDashboard));
+            }
+
+            function updateDashboard() {
+                const year = document.getElementById('year-select').value;
+                const month = document.getElementById('month-select').value;
+                const staffId = document.getElementById('staff-select').value;
+
+                const filteredData = fullData.filter(d => {
+                    const recordDate = new Date(d.date);
+                    const isYearMatch = recordDate.getFullYear() == year;
+                    const isMonthMatch = recordDate.getMonth() + 1 == month;
+                    const isStaffMatch = staffId === 'all' || d.staffId == staffId;
+                    return isYearMatch && isMonthMatch && isStaffMatch;
+                });
+                
+                updateKPIs(filteredData, staffId);
+                updateVisualization(filteredData, year, month, staffId);
+                currentPage = 1;
+                updateTable(filteredData);
+            }
+
+            function updateKPIs(data, staffId) {
+                const workingDaysData = data.filter(d => d.status === 'Present');
+                const totalPossibleWorkingDays = data.filter(d => d.status === 'Present' || d.status === 'Absent').length;
+
+                const presenceRate = totalPossibleWorkingDays > 0 ? (workingDaysData.length / totalPossibleWorkingDays * 100) : 0;
+                document.getElementById('kpi-presence').textContent = `${presenceRate.toFixed(1)}%`;
+
+                const absenceCount = data.filter(d => d.status === 'Absent' || d.status === 'Holiday').length;
+                document.getElementById('kpi-absences').textContent = absenceCount;
+
+                if (workingDaysData.length > 0) {
+                    const avgInTime = calculateAverageTime(workingDaysData.map(d => d.inTime));
+                    const avgOutTime = calculateAverageTime(workingDaysData.map(d => d.outTime));
+                    document.getElementById('kpi-in-time').textContent = avgInTime;
+                    document.getElementById('kpi-out-time').textContent = avgOutTime;
+                } else {
+                    document.getElementById('kpi-in-time').textContent = '--:--';
+                    document.getElementById('kpi-out-time').textContent = '--:--';
+                }
+            }
+
+            function calculateAverageTime(times) {
+                let totalMinutes = 0;
+                times.forEach(timeStr => {
+                    const [time, modifier] = timeStr.split(' ');
+                    let [hours, minutes] = time.split(':').map(Number);
+                    if (hours === 12) {
+                        hours = modifier === 'AM' ? 0 : 12;
+                    } else {
+                        hours = modifier === 'PM' ? hours + 12 : hours;
+                    }
+                    totalMinutes += hours * 60 + minutes;
+                });
+                const avgMinutes = totalMinutes / times.length;
+                const avgHours = Math.floor(avgMinutes / 60);
+                const avgMins = Math.round(avgMinutes % 60);
+                const d = new Date(0);
+                d.setHours(avgHours, avgMins);
+                return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+            }
+
+            function updateVisualization(data, year, month, staffId) {
+                const chartView = document.getElementById('chart-view');
+                const calendarView = document.getElementById('calendar-view');
+                const vizTitle = document.getElementById('viz-title');
+                const vizDesc = document.getElementById('viz-desc');
+
+                if (staffId === 'all') {
+                    chartView.classList.remove('hidden');
+                    calendarView.classList.add('hidden');
+                    vizTitle.textContent = 'Daily Presence Trend';
+                    vizDesc.textContent = 'This chart shows the number of staff marked as "Present" for each day in the selected month.';
+                    renderTrendChart(data, year, month);
+                } else {
+                    chartView.classList.add('hidden');
+                    calendarView.classList.remove('hidden');
+                    const staffName = document.querySelector(`#staff-select option[value='${staffId}']`).textContent;
+                    vizTitle.textContent = `Monthly Attendance Calendar for ${staffName}`;
+                    vizDesc.textContent = 'This calendar provides a visual summary of attendance for the selected staff member. Colors indicate status for each day.';
+                    renderCalendar(data, year, month);
+                }
+            }
+
+            function renderTrendChart(data, year, month) {
+                const daysInMonth = new Date(year, month, 0).getDate();
+                const labels = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+                const chartData = labels.map(day => {
+                    return data.filter(d => new Date(d.date).getDate() === day && d.status === 'Present').length;
+                });
+
+                const ctx = document.getElementById('attendanceChart').getContext('2d');
+                if (attendanceChart) {
+                    attendanceChart.destroy();
+                }
+                attendanceChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Present Staff',
+                            data: chartData,
+                            borderColor: '#A59A8A',
+                            backgroundColor: 'rgba(165, 154, 138, 0.2)',
+                            tension: 0.3,
+                            fill: true,
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: STAFF_COUNT,
+                                title: {
+                                    display: true,
+                                    text: 'Number of Staff'
+                                }
+                            },
+                            x: {
+                                title: {
+                                    display: true,
+                                    text: 'Day of the Month'
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+            }
+
+            function renderCalendar(data, year, month) {
+                const calendarView = document.getElementById('calendar-view');
+                const firstDayOfMonth = new Date(year, month - 1, 1).getDay();
+                const daysInMonth = new Date(year, month, 0).getDate();
+
+                let html = `<div class="calendar-grid">`;
+                const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                dayNames.forEach(name => {
+                    html += `<div class="text-center font-bold text-sm text-gray-500">${name}</div>`;
+                });
+                html += `</div><div class="calendar-grid mt-2">`;
+
+                for (let i = 0; i < firstDayOfMonth; i++) {
+                    html += `<div></div>`;
+                }
+
+                for (let day = 1; day <= daysInMonth; day++) {
+                    const record = data.find(d => new Date(d.date).getDate() === day);
+                    let bgClass = '';
+                    let tooltip = '';
+                    if (record) {
+                        if (record.status === 'Present') bgClass = 'bg-present';
+                        else if (record.status === 'Absent') bgClass = 'bg-absent';
+                        else if (record.status === 'Holiday') {
+                            bgClass = 'bg-holiday';
+                            const holidayInfo = HOLIDAYS.find(h => h.date === record.date);
+                            tooltip = holidayInfo ? `title="${holidayInfo.name}"` : '';
+                        }
+                    }
+                    if (new Date(year, month-1, day).getDay() === 0) {
+                        bgClass = 'bg-weekend';
+                    }
+                    
+                    html += `<div class="calendar-day ${bgClass} rounded-md flex items-center justify-center font-semibold text-gray-700 relative group" ${tooltip}>${day}</div>`;
+                }
+                html += `</div>`;
+                calendarView.innerHTML = html;
+            }
+            
+            function updateTable(data) {
+                const tableBody = document.getElementById('attendance-table-body');
+                tableBody.innerHTML = '';
+
+                const startIndex = (currentPage - 1) * ROWS_PER_PAGE;
+                const endIndex = startIndex + ROWS_PER_PAGE;
+                const paginatedData = data.slice(startIndex, endIndex);
+
+                if (paginatedData.length === 0) {
+                    tableBody.innerHTML = `<tr><td colspan="5" class="text-center py-4">No data available for this selection.</td></tr>`;
+                } else {
+                    paginatedData.forEach(d => {
+                        const row = `
+                            <tr>
+                                <td class="px-6 py-4 whitespace-nowrap">${d.staffName}</td>
+                                <td class="px-6 py-4 whitespace-nowrap">${new Date(d.date).toLocaleDateString()}</td>
+                                <td class="px-6 py-4 whitespace-nowrap">${d.status}</td>
+                                <td class="px-6 py-4 whitespace-nowrap">${d.inTime || '--'}</td>
+                                <td class="px-6 py-4 whitespace-nowrap">${d.outTime || '--'}</td>
+                            </tr>
+                        `;
+                        tableBody.innerHTML += row;
+                    });
+                }
+                updatePaginationControls(data.length);
+            }
+
+            function updatePaginationControls(totalRows) {
+                const controls = document.getElementById('pagination-controls');
+                controls.innerHTML = '';
+                const totalPages = Math.ceil(totalRows / ROWS_PER_PAGE);
+
+                if (totalPages <= 1) return;
+
+                let html = `<div class="text-sm text-gray-700">Page ${currentPage} of ${totalPages}</div>`;
+                html += `<div>`;
+                if (currentPage > 1) {
+                    html += `<button onclick="changePage(${currentPage - 1})" class="nav-button relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">Previous</button>`;
+                }
+                if (currentPage < totalPages) {
+                    html += `<button onclick="changePage(${currentPage + 1})" class="nav-button ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">Next</button>`;
+                }
+                html += `</div>`;
+                controls.innerHTML = html;
+            }
+
+            window.changePage = (page) => {
+                currentPage = page;
+                const year = document.getElementById('year-select').value;
+                const month = document.getElementById('month-select').value;
+                const staffId = document.getElementById('staff-select').value;
+                const filteredData = fullData.filter(d => {
+                    const recordDate = new Date(d.date);
+                    return recordDate.getFullYear() == year && recordDate.getMonth() + 1 == month && (staffId === 'all' || d.staffId == staffId);
+                });
+                updateTable(filteredData);
+            };
+
+            function initializeApp() {
+                fullData = generateFullData();
+                populateFilters();
+                updateDashboard();
+            }
+
+            initializeApp();
+        });
+    </script>
+</body>
+</html>
